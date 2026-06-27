@@ -137,9 +137,10 @@ class SASRec(SASRecBackBone):
         if self.fwd_type == 'sce':
             self.sce_alpha = config.get('sce_alpha', 2.0)
             self.sce_beta = config.get('sce_beta', 1.0)
+            bucket_size_y = config.get('bucket_size_y', 256)
             self.bucket_size_y = (
-                eval(config['bucket_size_y']) if isinstance(config['bucket_size_y'], str)
-                else config['bucket_size_y']
+                eval(bucket_size_y) if isinstance(bucket_size_y, str)
+                else bucket_size_y
             )
             self.mix_x = config['mix_x']
 

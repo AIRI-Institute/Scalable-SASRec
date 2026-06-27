@@ -84,6 +84,8 @@ SCE bucket dimensions (`n_buckets`, `bucket_size_x`) are computed dynamically pe
 
 Defaults are `sce_alpha=2`, `sce_beta=1`. These are not listed in dataset YAML configs (they are the same across all datasets). `sce_same_ndcg` vs `sce_max_ndcg` configs differ only in `batch_size`, not in alpha/beta.
 
+`bucket_size_y` defaults to 256 if not specified. Dataset configs in this repo set it explicitly where tuned (e.g. 64 for Behance, 1024 for Yelp). For new runs, tune `dataloader.batch_size` and `bucket_size_y`; 256 is a reasonable starting point for `bucket_size_y`. Override via `+model_params.bucket_size_y=...` on the CLI or by adding it to YAML.
+
 To use different values on a new run, pass them via the Hydra CLI with a `+` prefix (required because the keys are not in the YAML schema):
 
 ```bash

@@ -60,7 +60,9 @@ def main(config):
     if config.model_params.fwd_type == 'sce':
         base_config['sce_alpha'] = OmegaConf.select(config, 'model_params.sce_alpha', default=2.0)
         base_config['sce_beta'] = OmegaConf.select(config, 'model_params.sce_beta', default=1.0)
-        base_config['bucket_size_y'] = config.model_params.bucket_size_y
+        base_config['bucket_size_y'] = OmegaConf.select(
+            config, 'model_params.bucket_size_y', default=256
+        )
         base_config['mix_x'] = config.model_params.mix_x
 
     device = 'cuda'
