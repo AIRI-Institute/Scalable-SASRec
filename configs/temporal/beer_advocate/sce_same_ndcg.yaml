@@ -18,8 +18,6 @@ model_params:
   num_heads: 1
   dropout_rate: 0.3
   
-  n_buckets: 153
-  bucket_size_x: 153
   bucket_size_y: 1024
   mix_x: True # mix states embs with random matrix
 

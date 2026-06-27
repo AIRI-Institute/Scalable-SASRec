@@ -70,8 +70,6 @@ To reproduce the result for non-optimal configurations (other points on the corr
     "sce": 
         {"trainer_params.seed": [1235, 37, 2451, 12, 3425],
          "dataloader.batch_size": [4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096],
-         "model_params.n_buckets": "int((dataloader.batch_size * interactions_per_user) ** 0.5 * 2.)",
-         "model_params.bucket_size_x": "int((dataloader.batch_size * interactions_per_user) ** 0.5 * 2.)",
          "model_params.bucket_size_y": [64, 256, 512, 1024, 4096]},
 }
 ``` 
@@ -79,7 +77,20 @@ The parameters of the underlying transformer are selected according to the origi
 
 ### Dependence on SCE Hyperparameters & Influence of Mix Operation
 
-To reproduce the results of these sections of the paper you should modify the model_params.n_buckets, model_params.bucket_size_x and model_params.mix_x parameters of the sce configs accordingly and use the same parameter grid as mentioned above.
+SCE bucket dimensions (`n_buckets`, `bucket_size_x`) are computed dynamically per batch from the number of non-padded positions `n_valid`:
+
+- `n_buckets = max(1, int(sqrt(n_valid / sce_beta) * sce_alpha))`
+- `bucket_size_x = max(1, min(int(sqrt(n_valid * sce_beta) * sce_alpha), n_valid))`
+
+Defaults are `sce_alpha=2`, `sce_beta=1`. These are not listed in dataset YAML configs (they are the same across all datasets). `sce_same_ndcg` vs `sce_max_ndcg` configs differ only in `batch_size`, not in alpha/beta.
+
+To use different values on a new run, pass them via the Hydra CLI with a `+` prefix (required because the keys are not in the YAML schema):
+
+```bash
+python train.py --config-path=configs/temporal/gowalla --config-name=sce_max_ndcg +model_params.sce_alpha=2.5 +model_params.sce_beta=1.0
+```
+
+To reproduce the results of these sections of the paper, grid-search `model_params.bucket_size_y` and `model_params.mix_x` using the parameter grid above.
 
 ## Citing SCE
 

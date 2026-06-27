@@ -135,10 +135,12 @@ class SASRec(SASRecBackBone):
             self.n_neg_samples = config['n_neg_samples']
 
         if self.fwd_type == 'sce':
-            self.n_buckets = config['n_buckets']
-            self.bucket_size_x = eval(config['bucket_size_x']) if type(config['bucket_size_x']) == str else config['bucket_size_x']
-            self.bucket_size_y = eval(config['bucket_size_y']) if type(config['bucket_size_y']) == str else config['bucket_size_y']
-                
+            self.sce_alpha = config.get('sce_alpha', 2.0)
+            self.sce_beta = config.get('sce_beta', 1.0)
+            self.bucket_size_y = (
+                eval(config['bucket_size_y']) if isinstance(config['bucket_size_y'], str)
+                else config['bucket_size_y']
+            )
             self.mix_x = config['mix_x']
 
         elif self.fwd_type == 'gbce':
@@ -239,6 +241,10 @@ class SASRec(SASRecBackBone):
         emb = self.log2feats(log_seqs)
         hd = emb.shape[-1]
 
+        n_valid = (pos_seqs != self.pad_token).sum().item()
+        n_buckets = max(1, int((n_valid / self.sce_beta) ** 0.5 * self.sce_alpha))
+        bucket_size_x = max(1, min(int((n_valid * self.sce_beta) ** 0.5 * self.sce_alpha), n_valid))
+
         x = emb.view(-1, hd)
         y = pos_seqs.view(-1)
         w = self.item_emb.weight
@@ -247,16 +253,16 @@ class SASRec(SASRecBackBone):
 
         with torch.no_grad():
             if self.mix_x:
-                omega = 1/np.sqrt(np.sqrt(hd)) * torch.randn(x.shape[0], self.n_buckets, device=x.device)
+                omega = 1/np.sqrt(np.sqrt(hd)) * torch.randn(x.shape[0], n_buckets, device=x.device)
                 buckets = omega.T @ x
                 del omega
             else:
-                buckets = 1/np.sqrt(np.sqrt(hd)) * torch.randn(self.n_buckets, hd, device=x.device) # (n_b, hd)
+                buckets = 1/np.sqrt(np.sqrt(hd)) * torch.randn(n_buckets, hd, device=x.device) # (n_b, hd)
 
         with torch.no_grad():
             x_bucket = buckets @ x.T # (n_b, hd) x (hd, b) -> (n_b, b)
             x_bucket[:, log_seqs.view(-1) == self.pad_token] = float('-inf')
-            _, top_x_bucket = torch.topk(x_bucket, dim=1, k=self.bucket_size_x) # (n_b, bs_x)
+            _, top_x_bucket = torch.topk(x_bucket, dim=1, k=bucket_size_x) # (n_b, bs_x)
             del x_bucket
 
             y_bucket = buckets @ w.T # (n_b, hd) x (hd, n_cl) -> (n_b, n_cl)
@@ -265,13 +271,13 @@ class SASRec(SASRecBackBone):
             _, top_y_bucket = torch.topk(y_bucket, dim=1, k=self.bucket_size_y) # (n_b, bs_y)
             del y_bucket
 
-        x_bucket = torch.gather(x, 0, top_x_bucket.view(-1, 1).expand(-1, hd)).view(self.n_buckets, self.bucket_size_x, hd) # (n_b, bs_x, hd)
-        y_bucket = torch.gather(w, 0, top_y_bucket.view(-1, 1).expand(-1, hd)).view(self.n_buckets, self.bucket_size_y, hd) # (n_b, bs_y, hd)
+        x_bucket = torch.gather(x, 0, top_x_bucket.view(-1, 1).expand(-1, hd)).view(n_buckets, bucket_size_x, hd) # (n_b, bs_x, hd)
+        y_bucket = torch.gather(w, 0, top_y_bucket.view(-1, 1).expand(-1, hd)).view(n_buckets, self.bucket_size_y, hd) # (n_b, bs_y, hd)
         
         wrong_class_logits = (x_bucket @ y_bucket.transpose(-1, -2)) # (n_b, bs_x, bs_y)
-        mask = torch.index_select(y, dim=0, index=top_x_bucket.view(-1)).view(self.n_buckets, self.bucket_size_x)[:, :, None] == top_y_bucket[:, None, :] # (n_b, bs_x, bs_y)
+        mask = torch.index_select(y, dim=0, index=top_x_bucket.view(-1)).view(n_buckets, bucket_size_x)[:, :, None] == top_y_bucket[:, None, :] # (n_b, bs_x, bs_y)
         wrong_class_logits = wrong_class_logits.masked_fill(mask, float('-inf')) # (n_b, bs_x, bs_y)
-        correct_class_logits = torch.index_select(correct_class_logits_, dim=0, index=top_x_bucket.view(-1)).view(self.n_buckets, self.bucket_size_x)[:, :, None] # (n_b, bs_x, 1)
+        correct_class_logits = torch.index_select(correct_class_logits_, dim=0, index=top_x_bucket.view(-1)).view(n_buckets, bucket_size_x)[:, :, None] # (n_b, bs_x, 1)
         logits = torch.cat((wrong_class_logits, correct_class_logits), dim=2) # (n_b, bs_x, bs_y + 1)
 
         loss_ = F.cross_entropy(logits.view(-1, logits.shape[-1]), (logits.shape[-1] - 1) * torch.ones(logits.shape[0] * logits.shape[1], dtype=torch.int64, device=logits.device), reduction='none') # (n_b * bs_x,)
