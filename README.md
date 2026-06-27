@@ -10,6 +10,15 @@ In the case of archiving this repository, the mirror repository is located [here
 
 Scalability issue plays a crucial role in productionizing modern recommender systems. Even lightweight architectures may suffer from high computational overload due to intermediate calculations, limiting their practicality in real-world applications. Specifically, applying full Cross-Entropy (CE) loss often yields state-of-the-art performance in terms of recommendations quality. Still, it suffers from excessive GPU memory utilization when dealing with large item catalogs. This paper introduces a novel Scalable Cross-Entropy (SCE) loss function in the sequential learning setup. It approximates the CE loss for datasets with large-size catalogs, enhancing both time efficiency and memory usage without compromising recommendations quality. Unlike traditional negative sampling methods, our approach utilizes a selective GPU-efficient computation strategy, focusing on the most informative elements of the catalog, particularly those most likely to be false positives. This is achieved by approximating the softmax distribution over a subset of the model outputs through the maximum inner product search. Experimental results on multiple datasets demonstrate the effectiveness of SCE in reducing peak memory usage by a factor of up to $100$ compared to the alternatives, retaining or even exceeding their metrics values. The proposed approach also opens new perspectives for large-scale developments in different domains, such as large language models.
 
+## Branches
+
+This repository has two branches with different goals:
+
+- **`main`** — code and configs as in the paper experiments. Use this branch to reproduce published results.
+- **`sce-dynamic-parametrization`** (this branch) — simplified SCE parametrization: `n_buckets` and `bucket_size_x` are computed dynamically per batch; `sce_alpha`, `sce_beta`, and `bucket_size_y` have sensible defaults. Easier to run on new datasets without hand-tuning bucket sizes in YAML.
+
+**Note:** Exact numbers from the paper are unlikely to be reproduced on this branch, because bucket dimensions now depend on the actual non-padded token count per batch rather than fixed values precomputed from average sequence length. Results should still be close in practice. For strict reproduction, use `main`.
+
 ## Requirements Installation
 
 To install all the necessary packages, simply run
